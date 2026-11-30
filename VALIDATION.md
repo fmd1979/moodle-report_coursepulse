@@ -3,7 +3,10 @@
 Date: 2026-11-30.
 
 - Added regression coverage for whole-population numeric sorting, unknown progress, metric filters, page-scoped event trends after cohort measurement, group boundaries, refusal of partial rankings, table headers/form rendering and selected XLSX/PDF columns.
-- Full Moodle 5.0–5.3 / PHP 8.3–8.4 / MySQL/PostgreSQL CI matrix pending during implementation.
+- GitHub Actions run 46535775639, plugin commit 057fab30602d55e93957349d97dc5fe74aa018d8: all ten jobs passed, each with 29 tests and 133 assertions, plus PHP syntax and Moodle plugin validation.
+- Verified Moodle 5.0–5.3 with PHP 8.3 and MySQL 8.4/PostgreSQL, plus Moodle 5.3 with PHP 8.4; PostgreSQL 17 on Moodle 5.3 and 16 on older branches.
+- Actual Moodle GET-form submission and URL/header roundtrips preserve sort, selected columns, decimal bounds and page size. Tests check surname/ID ties, null progress, off-page duration sorting, filtered totals, group boundaries, page-scoped trends and native typed XLSX/PDF output.
+- Three notices are reported in XLSX tests (two existed previously); there are no failed assertions or errors. Investigate notices before a stable release.
 - Browser verification on the deployment's actual theme and large-course performance checks remain pending.
 
 ## Previous validation

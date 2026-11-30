@@ -14,8 +14,8 @@
  */
 defined('MOODLE_INTERNAL') || die();
 $plugin->component = 'report_coursepulse';
-$plugin->version = 2026101500;
+$plugin->version = 2026113000;
 $plugin->requires = 2025041400;
 $plugin->maturity = MATURITY_BETA;
-$plugin->release = '0.4.2-beta';
+$plugin->release = '0.5.0-beta';
 $plugin->supported = [500, 503];

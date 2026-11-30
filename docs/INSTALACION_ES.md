@@ -3,7 +3,7 @@
 ## Instalar
 
 1. En una copia de pruebas de Moodle 5, entra como administrador.
-2. Administración del sitio → Plugins → Instalar plugins → sube `report_coursepulse-0.4.2-beta.zip`.
+2. Administración del sitio → Plugins → Instalar plugins → sube `report_coursepulse-0.5.0-beta.zip`.
 3. Comprueba el componente `report_coursepulse` y completa la actualización.
 4. Si instalas manualmente: Moodle 5.0 `report/coursepulse`; Moodle 5.1–5.3 `public/report/coursepulse`. Copia ahí el contenido del directorio `coursepulse`, sin anidar otro directorio.
 5. Abre un curso → Informes → CoursePulse — Dashboard del curso.
@@ -60,3 +60,13 @@ Administración del sitio → Plugins → Vista general de plugins → CoursePul
 Usar PHP 8.3 o 8.4, MySQL 8.4 o superior (PostgreSQL 17 o superior si se usa PostgreSQL), extensión sodium y `max_input_vars >= 5000`. El directorio del plugin es `public/report/coursepulse`; el directorio público que debe servir el servidor web es `public/`. La actualización de CoursePulse registra soporte hasta Moodle 5.3; las versiones y combinaciones efectivamente ejecutadas están en VALIDATION.md.
 
 Pruebas automáticas no sustituyen la revisión visual con el tema activo ni las mediciones de carga del servidor.
+
+## Ordenar y filtrar la tabla de estudiantes
+
+Pulsa cualquier encabezado para ordenar todos los resultados filtrados; un segundo clic invierte el orden. No se limita a ordenar las filas de la página visible. Las flechas y el atributo accesible `aria-sort` indican el orden actual. Estudiante se ordena por apellidos y nombres; el estado usa prioridad de seguimiento (alta inactividad, sin acceso, seguimiento, gracia, activo y completado, en orden descendente).
+
+Abre «Filtros y organización de la tabla» para definir avance mínimo/máximo, antigüedad del acceso, presencia de eventos en las fechas seleccionadas, tiempo estimado mínimo/máximo en minutos, orden, columnas visibles y 25/50/100 filas por página. El nombre del estudiante siempre se muestra. «Limpiar filtros» restaura los valores iniciales. El avance y el último acceso son actuales; eventos y tiempo usan las fechas seleccionadas.
+
+Excel y PDF incluyen todos los estudiantes filtrados (hasta 5.000) con el mismo orden y columnas. CSV incluye la página actual. Las tarjetas y gráficas de estado/avance siguen resumiendo todo el curso/grupo; la tendencia diaria y el tiempo medio mostrados corresponden a los estudiantes de la página. El detalle individual no queda oculto por filtros adicionales de la tabla.
+
+Ordenar o filtrar por tiempo, sesiones o eventos exige medir todo el grupo candidato. Si faltan registros o se supera el límite compartido de 100.000 eventos, se pide reducir las fechas o seleccionar grupo; no se presenta un orden parcial como si fuera completo. El formulario permanece disponible para ajustar la consulta. Las funciones mantienen los permisos de curso/grupo, exportación, datos individuales e IP.

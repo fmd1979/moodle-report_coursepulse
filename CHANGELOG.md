@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0-beta — 2026-11-30
+
+- Sort the complete filtered learner population by any table column before pagination, including numeric elapsed times and follow-up priority. Stable name/ID ties and unknown progress/access values last.
+- Add progress/access/event/time filters, selectable visible columns, 25/50/100-row pages and filter reset. Preserve selection in header, pager, group and export links.
+- Share selection/order/columns across the screen, complete-course XLSX/PDF and page CSV; preserve typed spreadsheet values and PDF column widths.
+- Read cohort logs only for metric sorting/filtering, with portable user-ID chunks and one shared event cap. Block incomplete rankings; retain filter controls so the user can refine dates/groups.
+- Add regression tests for off-page sorting, event/time filters, group boundaries, unavailable measurements, sortable headers, form rendering and selected export columns.
+
+
 ## 0.4.2-beta — 2026-10-15 UTC
 
 - Extend compatibility verification through Moodle 5.3 LTS, including PHP 8.3 and 8.4, MySQL 8.4 and PostgreSQL 17. Retain Moodle 5.0–5.2 regression coverage.

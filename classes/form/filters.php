@@ -29,8 +29,44 @@ class filters extends \moodleform {
             $mform->addElement('select', 'risk', get_string('risk', 'report_coursepulse'), $this->_customdata['risks']);
             $mform->addElement('text', 'search', get_string('search', 'report_coursepulse'));
             $mform->setType('search', PARAM_TEXT);
+            $mform->addElement('header', 'tableoptions', get_string('tableoptions', 'report_coursepulse'));
+            $mform->setExpanded('tableoptions', false);
+            foreach (['progressmin', 'progressmax', 'mintime', 'maxtime'] as $key) {
+                $mform->addElement('text', $key, get_string($key, 'report_coursepulse'), ['size' => 10]);
+                $mform->setType($key, PARAM_TEXT);
+            }
+            $access = [];
+            foreach (['any', 'never', 'recent7', 'older7', 'older14', 'older30'] as $key) {
+                $access[$key] = get_string('access_' . $key, 'report_coursepulse');
+            }
+            $mform->addElement('select', 'access', get_string('filteraccess', 'report_coursepulse'), $access);
+            $activity = [];
+            foreach (['any', 'events', 'none'] as $key) {
+                $activity[$key] = get_string('activity_' . $key, 'report_coursepulse');
+            }
+            $mform->addElement('select', 'activity', get_string('filteractivity', 'report_coursepulse'), $activity);
+            $columns = [];
+            foreach (\report_coursepulse\local\selection::COLUMNS as $key) {
+                $columns[$key] = get_string($key, 'report_coursepulse');
+            }
+            $sorts = $columns;
+            $sorts['student'] = get_string('sortstudent', 'report_coursepulse');
+            $mform->addElement('select', 'sort', get_string('orderby', 'report_coursepulse'), $sorts);
+            $mform->addElement('select', 'dir', get_string('sortdirection', 'report_coursepulse'),
+                ['asc' => get_string('ascending', 'report_coursepulse'), 'desc' => get_string('descending', 'report_coursepulse')]);
+            $mform->addElement('select', 'perpage', get_string('rowsperpage', 'report_coursepulse'),
+                [25 => '25', 50 => '50', 100 => '100']);
+            unset($columns['student']);
+            $mform->addElement('select', 'columns', get_string('visiblecolumns', 'report_coursepulse'), $columns,
+                ['multiple' => 'multiple', 'size' => 7]);
+            $mform->setType('columns', PARAM_ALPHA);
+            $mform->addElement('hidden', 'columnset', 1);
+            $mform->setType('columnset', PARAM_BOOL);
+            $mform->addElement('static', 'columnhelp', '', get_string('columnhelp', 'report_coursepulse'));
+
         }
         $mform->addElement('submit', 'submitbutton', get_string('filter'));
+        $mform->closeHeaderBefore('submitbutton');
     }
     /** Date validation also runs before any database queries in index.php. */
     public function validation($data, $files) {
@@ -38,6 +74,6 @@ class filters extends \moodleform {
         if ($data['to'] < $data['from'] || $data['to'] - $data['from'] > 90 * DAYSECS) {
             $errors['to'] = get_string('invaliddates', 'report_coursepulse');
         }
-        return $errors;
+        return $errors + \report_coursepulse\local\selection::errors($data);
     }
 }

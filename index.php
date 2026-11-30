@@ -68,6 +68,18 @@ if (!$viewstudents || !array_key_exists($risk, $risks)) {
 if (!$viewstudents) {
     $search = '';
 }
+$rawselection = [];
+if ($viewstudents) {
+    foreach (['sort' => 'student', 'dir' => 'asc', 'access' => 'any', 'activity' => 'any'] as $key => $default) {
+        $rawselection[$key] = optional_param($key, $default, PARAM_ALPHANUMEXT);
+    }
+    foreach (['progressmin', 'progressmax', 'mintime', 'maxtime'] as $key) {
+        $rawselection[$key] = optional_param($key, '', PARAM_TEXT);
+    }
+    $rawselection['perpage'] = optional_param('perpage', 25, PARAM_INT);
+    $rawselection['columns'] = optional_param_array('columns', optional_param('columnset', false, PARAM_BOOL) ? [] :
+        \report_coursepulse\local\selection::COLUMNS, PARAM_ALPHA);
+}
 $params = ['id' => $id, 'group' => $group, 'from' => $from, 'to' => $to, 'risk' => $risk, 'search' => $search];
 $url = new moodle_url('/report/coursepulse/index.php', $params);
 $PAGE->set_url($url);
@@ -77,29 +89,59 @@ $PAGE->set_pagelayout('report');
 $PAGE->set_title(get_string('pluginname', 'report_coursepulse'));
 $PAGE->set_heading(format_string($course->fullname));
 $report = new \report_coursepulse\local\report($course, (int)$group);
-$form = new \report_coursepulse\form\filters($url, ['courseid' => $id, 'group' => $group, 'risks' => $risks, 'summaryonly' => !$viewstudents], 'get');
+$form = new \report_coursepulse\form\filters(new moodle_url('/report/coursepulse/index.php'),
+    ['courseid' => $id, 'group' => $group, 'risks' => $risks, 'summaryonly' => !$viewstudents], 'get');
 if ($data = $form->get_data()) {
     $from = (int)$data->from;
     $to = (int)$data->to;
     $risk = $viewstudents ? $data->risk : '';
     $search = $viewstudents ? trim($data->search) : '';
-    $params = ['id' => $id, 'group' => $group, 'from' => $from, 'to' => $to, 'risk' => $risk, 'search' => $search];
-    $url = new moodle_url('/report/coursepulse/index.php', $params);
-    $PAGE->set_url($url);
+    $rawselection = $viewstudents ? get_object_vars($data) : [];
+    if ($viewstudents) {
+        $rawselection['columns'] = $data->columns ?? [];
+    }
+    $page = 0;
+} else if ($form->is_submitted()) {
+    // Invalid submissions display field errors, without applying invalid numeric filters.
+    $rawselection = [];
 }
+$selection = new \report_coursepulse\local\selection($rawselection);
+$params = ['id' => $id, 'group' => $group, 'from' => $from, 'to' => $to, 'risk' => $risk, 'search' => $search] +
+    ($viewstudents ? $selection->params : []);
+$url = new moodle_url('/report/coursepulse/index.php', $params);
+$PAGE->set_url($url);
 if ($from < 0 || $to < $from || $to - $from > 90 * DAYSECS || $to > $today) {
     throw new moodle_exception('invaliddates', 'report_coursepulse');
 }
-$form->set_data((object)$params);
+$formparams = $params;
+$formparams['columns'] = array_values(array_diff($selection->params['columns'], ['student']));
+$form->set_data((object)$formparams);
 $until = min(time() + 1, $to + DAYSECS);
-$size = 25;
+$size = $selection->params['perpage'];
 $allforexport = $export && $viewstudents && in_array($exportformat, ['xlsx', 'pdf'], true);
-$roster = $allforexport ? $report->export_roster($risk, $search, $userid) :
-    $report->roster($userid ? '' : $risk, $userid ? '' : $search, $userid ? 0 : $page, $viewstudents ? $size : 0, $userid);
+$selectionerror = false;
+if ($viewstudents) {
+    try {
+        $listing = $report->listing($risk, $search, $page, $selection, $from, $until, $allforexport, $userid);
+        $roster = $listing['roster'];
+        $engagement = $listing['engagement'];
+    } catch (moodle_exception $e) {
+        if ($export || $e->errorcode !== 'measurementselectionunavailable') {
+            throw $e;
+        }
+        $selectionerror = true;
+        $roster = $report->roster('', '', 0, 0);
+        $engagement = $report->engagement([], $from, $until);
+    }
+} else {
+    $roster = $report->roster('', '', 0, 0);
+    $engagement = $report->engagement([], $from, $until);
+}
 if ($userid && !isset($roster['rows'][$userid])) {
     throw new moodle_exception('notstudent', 'report_coursepulse');
 }
-$engagement = $report->engagement($viewstudents ? array_keys($roster['rows']) : [], $from, $until);
+$columns = $selection->params['columns'];
+$tableview = $userid ? get_string('individualselection', 'report_coursepulse') : $selection->describe();
 $formatduration = static function($seconds) {
     return sprintf('%02d:%02d:%02d', intdiv((int)$seconds, 3600), intdiv((int)$seconds % 3600, 60), (int)$seconds % 60);
 };
@@ -119,7 +161,7 @@ if ($export && $exportformat === 'pdf') {
         }
     }
     $filters = ['from' => $from, 'to' => $to, 'risk' => $risks[$risk], 'search' => $search,
-        'page' => $page, 'userid' => $userid,
+        'page' => $page, 'userid' => $userid, 'columns' => $columns, 'tableview' => $tableview,
         'group' => $group ? groups_get_group_name($group) : get_string('all')];
     \report_coursepulse\local\pdf_export::course($course, $roster, $engagement, $filters, $activities, $viewstudents)->Output(
         'coursepulse_' . $id . ($userid ? '_student_' . $userid : '_complete') . '.pdf', 'D');
@@ -127,25 +169,18 @@ if ($export && $exportformat === 'pdf') {
 }
 if ($export && $exportformat === 'xlsx') {
     $book = \report_coursepulse\local\excel::build($course, $roster, $engagement,
-        ['from' => $from, 'to' => $to, 'risk' => $risks[$risk], 'search' => $search]);
+        ['from' => $from, 'to' => $to, 'risk' => $risks[$risk], 'search' => $search,
+            'columns' => $columns, 'tableview' => $tableview]);
     $book->close();
     exit;
 }
 if ($export) {
     $csv = new csv_export_writer();
     $csv->set_filename('coursepulse_' . $id . '_page_' . ($page + 1));
-    $csv->add_data(array_map(static fn($key) => get_string($key, 'report_coursepulse'),
-        ['student', 'progress', 'lastaccess', 'risk', 'estimatedtime', 'sessions', 'averagesession', 'events']));
+    $csv->add_data(array_map(static fn($key) => get_string($key, 'report_coursepulse'), $columns));
     foreach ($roster['rows'] as $row) {
-        $m = $engagement['users'][$row->id] ?? null;
-        // Missing or truncated measurements must never be represented as complete zero measurements.
-        $valid = $m && empty($engagement['truncated']);
-        $csv->add_data(array_map(['\report_coursepulse\local\metrics', 'csvcell'], [fullname($row),
-            $row->progress === null ? '' : $row->progress . '%',
-            $row->lastaccess ? userdate($row->lastaccess) : '', $risks[$row->risk],
-            $valid ? $formatduration($m['seconds']) : '', $valid ? $m['sessions'] : '',
-            $valid ? $formatduration($m['sessions'] ? $m['seconds'] / $m['sessions'] : 0) : '',
-            $valid ? $m['events'] : '']));
+        $csv->add_data(array_map(static fn($key) => \report_coursepulse\local\metrics::csvcell(
+            \report_coursepulse\local\selection::display($key, $row, $engagement)), $columns));
     }
     $csv->download_file();
     exit;
@@ -156,7 +191,7 @@ if (has_capability('report/coursepulse:viewoverview', context_coursecat::instanc
     echo html_writer::link(new moodle_url('/report/coursepulse/overview.php', ['categoryid' => $course->category]),
         get_string('overview', 'report_coursepulse'), ['class' => 'btn btn-secondary mb-3']);
 }
-if (has_capability('report/coursepulse:export', $context)) {
+if (!$selectionerror && has_capability('report/coursepulse:export', $context)) {
     $pdfurl = new moodle_url('/report/coursepulse/index.php', $params +
         ['page' => $page, 'userid' => $userid, 'export' => 1, 'format' => 'pdf', 'sesskey' => sesskey()]);
     echo html_writer::div(html_writer::link($pdfurl,
@@ -164,8 +199,16 @@ if (has_capability('report/coursepulse:export', $context)) {
         ['class' => 'btn btn-secondary']), 'coursepulse-downloads mb-3');
 }
 echo $OUTPUT->notification(get_string('methodology', 'report_coursepulse'), 'info');
-groups_print_course_menu($course, new moodle_url('/report/coursepulse/index.php', ['id' => $id]));
+groups_print_course_menu($course, new moodle_url('/report/coursepulse/index.php', array_diff_key($params, ['group' => true])));
 $form->display();
+if ($selectionerror) {
+    echo $OUTPUT->notification(get_string('measurementselectionunavailable', 'report_coursepulse'), 'warning');
+}
+echo html_writer::link(new moodle_url('/report/coursepulse/index.php', ['id' => $id, 'group' => $group]),
+    get_string('resetfilters', 'report_coursepulse'), ['class' => 'btn btn-outline-secondary mb-3']);
+if ($viewstudents) {
+    echo html_writer::tag('p', get_string('tablehelp', 'report_coursepulse'), ['class' => 'text-muted']);
+}
 if (!$report->modules) {
     echo $OUTPUT->notification(get_string('nocompletion', 'report_coursepulse'), 'warning');
 }
@@ -268,24 +311,26 @@ if ($userid) {
         echo html_writer::table($iptable);
     }
 }
-if ($viewstudents) {
+if ($viewstudents && !$selectionerror) {
     $table = new html_table();
-    $table->head = array_map(static fn($key) => get_string($key, 'report_coursepulse'),
-        ['student', 'progress', 'lastaccess', 'risk', 'estimatedtime', 'sessions', 'averagesession', 'events']);
+    $table->head = array_map(fn($key) => $selection->header($key, $url), $columns);
     foreach ($roster['rows'] as $row) {
-        $m = $engagement['users'][$row->id] ?? null;
-        $valid = $m && empty($engagement['truncated']);
         $detail = new moodle_url('/report/coursepulse/index.php', $params + ['userid' => $row->id]);
-        $progress = $row->progress === null ? get_string('notavailable', 'report_coursepulse') :
-            html_writer::tag('progress', '', ['max' => 100, 'value' => $row->progress,
-                'aria-label' => get_string('progress', 'report_coursepulse')]) . ' ' . $row->progress . '%';
-        $table->data[] = [html_writer::link($detail, s(fullname($row))), $progress,
-            $row->lastaccess ? userdate($row->lastaccess) : get_string('never'),
-            html_writer::span($risks[$row->risk], 'coursepulse-risk coursepulse-' . $row->risk),
-            $valid ? $formatduration($m['seconds']) : '—', $valid ? $m['sessions'] : '—',
-            $valid ? $formatduration($m['sessions'] ? $m['seconds'] / $m['sessions'] : 0) : '—',
-            $valid ? $m['events'] : '—'];
+        $cells = [];
+        foreach ($columns as $key) {
+            $text = \report_coursepulse\local\selection::display($key, $row, $engagement);
+            $cells[] = match ($key) {
+                'student' => html_writer::link($detail, s($text)),
+                'progress' => $row->progress === null ? s($text) :
+                    html_writer::tag('progress', '', ['max' => 100, 'value' => $row->progress,
+                        'aria-label' => get_string('progress', 'report_coursepulse')]) . ' ' . s($text),
+                'risk' => html_writer::span(s($text), 'coursepulse-risk coursepulse-' . $row->risk),
+                default => s($text),
+            };
+        }
+        $table->data[] = $cells;
     }
+    echo html_writer::tag('p', get_string('matchingstudents', 'report_coursepulse', $roster['matched']));
     echo html_writer::div(html_writer::table($table), 'table-responsive');
     $measured = array_values($engagement['users']);
     if ($measured && !$engagement['truncated']) {

@@ -149,8 +149,45 @@ class report {
         }
         return $data;
     }
+    /** One filtered, sorted population for the table and all export formats. */
+    public function listing(string $risk, string $search, int $page, selection $selection, int $since, int $until,
+            bool $export = false, int $userid = 0): array {
+        require_capability('report/coursepulse:viewstudents', $this->context);
+        $data = $this->roster($userid ? '' : $risk, $userid ? '' : $search, 0, PHP_INT_MAX, $userid);
+        $rows = $data['rows'];
+        // An authorised individual drill-down must not disappear because of a previous table filter.
+        if (!$userid) {
+            $rows = array_filter($rows, fn($row) => $selection->matches($row, $this->now));
+        }
+        $all = null;
+        if (!$userid && $selection->needs_measurements()) {
+            $all = $this->engagement(array_keys($rows), $since, $until, true);
+            if (!empty($all['truncated']) || !empty($all['unavailable'])) {
+                throw new \moodle_exception('measurementselectionunavailable', 'report_coursepulse');
+            }
+            $rows = array_filter($rows, fn($row) => $selection->matches_measurements($all['users'][$row->id]));
+        }
+        $selection->sort($rows, $all['users'] ?? []);
+        $data['matched'] = count($rows);
+        if ($export && $data['matched'] > 5000) {
+            throw new \moodle_exception('exportlimit', 'report_coursepulse');
+        }
+        $size = $export ? 5000 : $selection->params['perpage'];
+        $data['rows'] = array_slice($rows, $userid || $export ? 0 : $page * $size, $size, true);
+        if ($all !== null) {
+            $engagement = ['users' => array_intersect_key($all['users'], $data['rows']), 'daily' => [], 'truncated' => false];
+            foreach (array_keys($data['rows']) as $id) {
+                foreach ($all['dailybyuser'][$id] ?? [] as $day => $count) {
+                    $engagement['daily'][$day] = ($engagement['daily'][$day] ?? 0) + $count;
+                }
+            }
+        } else {
+            $engagement = $this->engagement(array_keys($data['rows']), $since, $until);
+        }
+        return ['roster' => $data, 'engagement' => $engagement];
+    }
     /** Estimate sessions from real user events in this course, for a bounded page of learners. */
-    public function engagement(array $userids, int $since, int $until): array {
+    public function engagement(array $userids, int $since, int $until, bool $dailybyuser = false): array {
         global $DB;
         $result = ['users' => [], 'truncated' => false, 'daily' => []];
         if (!$userids) {
@@ -164,28 +201,38 @@ class report {
             $result['unavailable'] = true;
             return $result;
         }
-        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'lu');
-        $params += ['lc' => $this->course->id, 'ls' => $since, 'le' => $until];
-        $sql = "SELECT id, userid, timecreated FROM {logstore_standard_log}
-                 WHERE courseid = :lc AND userid $insql AND timecreated >= :ls AND timecreated < :le
-                   AND origin IN ('web', 'ws') AND anonymous = 0
-                   AND (realuserid IS NULL OR realuserid = 0)
-                 ORDER BY timecreated, id";
         $timestamps = [];
-        $rs = $DB->get_recordset_sql($sql, $params, 0, 100001);
         $count = 0;
-        try {
-            foreach ($rs as $event) {
-                if (++$count > 100000) {
-                    $result['truncated'] = true;
-                    break;
+        // Keep parameter counts portable even for cohorts with thousands of learners.
+        foreach (array_chunk($userids, 5000) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'lu');
+            $params += ['lc' => $this->course->id, 'ls' => $since, 'le' => $until];
+            $sql = "SELECT id, userid, timecreated FROM {logstore_standard_log}
+                     WHERE courseid = :lc AND userid $insql AND timecreated >= :ls AND timecreated < :le
+                       AND origin IN ('web', 'ws') AND anonymous = 0
+                       AND (realuserid IS NULL OR realuserid = 0)
+                     ORDER BY timecreated, id";
+            $rs = $DB->get_recordset_sql($sql, $params, 0, 100001 - $count);
+            try {
+                foreach ($rs as $event) {
+                    if (++$count > 100000) {
+                        $result['truncated'] = true;
+                        break;
+                    }
+                    $timestamps[$event->userid][] = (int)$event->timecreated;
+                    $day = userdate($event->timecreated, '%Y-%m-%d');
+                    $result['daily'][$day] = ($result['daily'][$day] ?? 0) + 1;
+                    if ($dailybyuser) {
+                        $result['dailybyuser'][$event->userid][$day] =
+                            ($result['dailybyuser'][$event->userid][$day] ?? 0) + 1;
+                    }
                 }
-                $timestamps[$event->userid][] = (int)$event->timecreated;
-                $day = userdate($event->timecreated, '%Y-%m-%d');
-                $result['daily'][$day] = ($result['daily'][$day] ?? 0) + 1;
+            } finally {
+                $rs->close();
             }
-        } finally {
-            $rs->close();
+            if ($result['truncated']) {
+                break;
+            }
         }
         foreach ($userids as $userid) {
             $result['users'][$userid] = metrics::sessions($timestamps[$userid] ?? [],

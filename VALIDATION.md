@@ -1,3 +1,13 @@
+# Validation — 0.5.0-beta
+
+Date: 2026-11-30.
+
+- Added regression coverage for whole-population numeric sorting, unknown progress, metric filters, page-scoped event trends after cohort measurement, group boundaries, refusal of partial rankings, table headers/form rendering and selected XLSX/PDF columns.
+- Full Moodle 5.0–5.3 / PHP 8.3–8.4 / MySQL/PostgreSQL CI matrix pending during implementation.
+- Browser verification on the deployment's actual theme and large-course performance checks remain pending.
+
+## Previous validation
+
 # Moodle 5.3 LTS verification — 0.4.2-beta
 
 Date: 2026-10-15 UTC (2026-10-14 Ecuador).

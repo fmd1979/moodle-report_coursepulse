@@ -2,7 +2,7 @@
 
 A read-only Moodle course report for teachers and coordinators. It combines current activity completion, inactivity indicators and estimated session time with permission-controlled connection IP history.
 
-**Release:** 0.4.2-beta. **Component:** `report_coursepulse`. **Author:** Franklin David Moya Dávila / SiteEcuador. **License:** GNU GPL v3 or later.
+**Release:** 0.5.0-beta. **Component:** `report_coursepulse`. **Author:** Franklin David Moya Dávila / SiteEcuador. **License:** GNU GPL v3 or later.
 
 ## Features
 
@@ -13,7 +13,9 @@ A read-only Moodle course report for teachers and coordinators. It combines curr
 - Last course access and configurable warning/high-risk/grace intervals.
 - Estimated course sessions, total time, mean session duration, event count and per-page mean learner time.
 - Daily event trend for the displayed learners.
-- Date (maximum 90 days), name, group and status filters; 25 learners per page.
+- Click any learner-table heading to sort the whole filtered population before pagination, in either direction. Name, progress, last access, follow-up priority, time, sessions, mean session and events are supported.
+- Date (maximum 90 days), name, group and status filters, plus progress bounds, course-access recency, event presence and estimated-time bounds. Choose visible columns and 25/50/100 rows per page.
+- Excel/PDF retain the filtered selection, global order and chosen columns; CSV retains that page and column selection.
 - Native Excel (.xlsx) export of all filtered learners (up to 5,000), with summary and learner sheets, typed percentages and elapsed durations. CSV export of the displayed page remains available. Both exports protect against spreadsheet formula injection.
 - Complete-category downloads in native Excel and PDF, with an independent category export capability. Complete filtered course/student PDF includes filters, summary, status chart and activity detail for a selected learner. PDFs use Moodle TCPDF, without external services.
 - Latest 100 connection events and IPs available only with a separate capability.
@@ -45,7 +47,7 @@ See [docs/METHODOLOGY.md](docs/METHODOLOGY.md). Time is estimated, never verifie
 
 Current completion and last course access are independent of the event date filter. The filter controls events/time/IP only. Excel exports all filtered learners; displayed time statistics and CSV cover only the current page. Course completion and "all tracked activities completed" are not equivalent; grade/course completion rules may differ.
 
-The roster is streamed; only the displayed page is retained. Time calculations are limited to the page or selected learner and at most 100,000 events. A reached event limit suppresses estimates instead of showing incomplete numbers. No plugin cron task or personal-data cache is needed. Large courses still require staging benchmarks: completion aggregation reads tracked activities for the course.
+The existing summary reader streams enrolments. Table selection materialises minimal learner records for the authorised group so sorting occurs before pagination. Time/event sorting or filtering additionally reads the complete candidate cohort, with one shared 100,000-event limit; incomplete or unavailable measurements block that selection rather than ranking a partial cohort. Date trends and displayed mean time still cover the visible learner page. Time calculations are limited to the page or selected learner and at most 100,000 events. A reached event limit suppresses estimates instead of showing incomplete numbers. No plugin cron task or personal-data cache is needed. Large courses still require staging benchmarks: completion aggregation reads tracked activities for the course.
 
 ## Privacy
 

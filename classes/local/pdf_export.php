@@ -119,7 +119,7 @@ class pdf_export {
             array $activities = [], bool $showstudents = true): \pdf {
         $doc = self::document(get_string('pluginname', 'report_coursepulse'), format_string($course->fullname));
         $meta = [];
-        foreach (['group', 'from', 'to', 'risk', 'search'] as $key) {
+        foreach (['group', 'from', 'to', 'risk', 'search', 'tableview'] as $key) {
             $value = $filters[$key] ?? '';
             if ($key === 'from' || $key === 'to') {
                 $value = userdate((int)$value, '%Y-%m-%d');
@@ -142,20 +142,21 @@ class pdf_export {
         if ($showstudents) {
             $doc->writeHTML('<p><b>' . s(get_string('exportedstudents', 'report_coursepulse')) . ': ' .
                 count($roster['rows']) . '</b></p>');
+            $keys = selection::columns($filters['columns'] ?? null);
+            $weights = ['student' => 22, 'progress' => 9, 'lastaccess' => 15, 'risk' => 18,
+                'estimatedtime' => 11, 'sessions' => 8, 'averagesession' => 11, 'events' => 6];
+            $totalweight = array_sum(array_intersect_key($weights, array_flip($keys)));
+            $widths = [];
+            foreach ($keys as $key) {
+                $widths[] = (int)floor(100 * $weights[$key] / $totalweight);
+            }
+            $widths[count($widths) - 1] += 100 - array_sum($widths);
             $rows = [];
             foreach ($roster['rows'] as $row) {
-                $m = $engagement['users'][$row->id] ?? null;
-                $valid = $m && empty($engagement['unavailable']) && empty($engagement['truncated']);
-                $rows[] = [fullname($row), $row->progress === null ? '-' : $row->progress . '%',
-                    $row->lastaccess ? userdate($row->lastaccess) : get_string('never'),
-                    get_string('risk_' . $row->risk, 'report_coursepulse'),
-                    $valid ? self::duration($m['seconds']) : '-', $valid ? $m['sessions'] : '-',
-                    $valid ? self::duration($m['sessions'] ? $m['seconds'] / $m['sessions'] : 0) : '-',
-                    $valid ? $m['events'] : '-'];
+                $rows[] = array_map(static fn($key) => selection::display($key, $row, $engagement), $keys);
             }
-            $heads = array_map(static fn($key) => get_string($key, 'report_coursepulse'),
-                ['student', 'progress', 'lastaccess', 'risk', 'estimatedtime', 'sessions', 'averagesession', 'events']);
-            $doc->writeHTML(self::table($heads, $rows, [22, 9, 15, 18, 11, 8, 11, 6]));
+            $heads = array_map(static fn($key) => get_string($key, 'report_coursepulse'), $keys);
+            $doc->writeHTML(self::table($heads, $rows, $widths));
             if ($activities) {
                 $doc->writeHTML('<h3>' . s(get_string('activity', 'report_coursepulse')) . '</h3>');
                 $doc->writeHTML(self::table([get_string('section', 'report_coursepulse'),

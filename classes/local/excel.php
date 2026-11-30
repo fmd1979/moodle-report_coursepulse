@@ -47,6 +47,11 @@ class excel {
             }
             $summary->write_string($i++, 1, (string)$value);
         }
+        if (!empty($filters['tableview'])) {
+            $summary->write_string($i, 0, get_string('tableview', 'report_coursepulse'));
+            $summary->write_string($i, 1, $filters['tableview'], $wrap);
+            $summary->set_row($i++, 60);
+        }
         $summary->write_string($i, 0, get_string('excelscope', 'report_coursepulse'));
         $summary->write_string($i, 1, get_string('excelscope_desc', 'report_coursepulse'), $wrap);
         $summary->set_row($i++, 72);
@@ -62,30 +67,31 @@ class excel {
         $summary->write_string($i, 1, get_string($status, 'report_coursepulse'), $wrap);
         $summary->set_row($i, 90);
         $sheet = $book->add_worksheet(get_string('students', 'report_coursepulse'));
-        $keys = ['student', 'progress', 'lastaccess', 'risk', 'estimatedtime', 'sessions', 'averagesession', 'events'];
+        $keys = selection::columns($filters['columns'] ?? null);
+        $widths = ['student' => 40, 'progress' => 18, 'lastaccess' => 34, 'risk' => 34];
         foreach ($keys as $col => $key) {
             $sheet->write_string(0, $col, get_string($key, 'report_coursepulse'), $heading);
+            $sheet->set_column($col, $col, $widths[$key] ?? 22);
         }
         $sheet->set_row(0, 36);
-        $sheet->set_column(0, 0, 40);
-        $sheet->set_column(1, 1, 18);
-        $sheet->set_column(2, 3, 34);
-        $sheet->set_column(4, 7, 22);
         $line = 1;
         foreach ($roster['rows'] as $row) {
             $m = $engagement['users'][$row->id] ?? null;
             $valid = $m && empty($engagement['unavailable']) && empty($engagement['truncated']);
-            $sheet->write_string($line, 0, fullname($row));
-            if ($row->progress !== null) {
-                $sheet->write_number($line, 1, $row->progress / 100, $percent);
-            }
-            $sheet->write_string($line, 2, $row->lastaccess ? userdate($row->lastaccess) : get_string('never'));
-            $sheet->write_string($line, 3, get_string('risk_' . $row->risk, 'report_coursepulse'));
-            if ($valid) {
-                $sheet->write_number($line, 4, $m['seconds'] / DAYSECS, $duration);
-                $sheet->write_number($line, 5, $m['sessions']);
-                $sheet->write_number($line, 6, $m['sessions'] ? $m['seconds'] / $m['sessions'] / DAYSECS : 0, $duration);
-                $sheet->write_number($line, 7, $m['events']);
+            foreach ($keys as $col => $key) {
+                $value = selection::value($key, $row, $valid ? $m : null);
+                if ($value === null && $key !== 'lastaccess') {
+                    continue;
+                }
+                if ($key === 'progress') {
+                    $sheet->write_number($line, $col, $value / 100, $percent);
+                } else if (in_array($key, ['estimatedtime', 'averagesession'], true)) {
+                    $sheet->write_number($line, $col, $value / DAYSECS, $duration);
+                } else if (in_array($key, ['sessions', 'events'], true)) {
+                    $sheet->write_number($line, $col, $value);
+                } else {
+                    $sheet->write_string($line, $col, selection::display($key, $row, $engagement));
+                }
             }
             $line++;
         }

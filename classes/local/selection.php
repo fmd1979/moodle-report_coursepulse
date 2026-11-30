@@ -39,7 +39,7 @@ class selection {
             throw new \moodle_exception('invalidfilters', 'report_coursepulse');
         }
         foreach (['progressmin', 'progressmax', 'mintime', 'maxtime'] as $key) {
-            $params[$key] = trim((string)$params[$key]) === '' ? '' : (string)(float)str_replace(',', '.', $params[$key]);
+            $params[$key] = str_replace(',', '.', trim((string)$params[$key]));
         }
         $params['columns'] = self::columns($params['columns']);
         $params['columnset'] = 1;

@@ -39,6 +39,8 @@ final class selection_test extends \advanced_testcase {
         $this->assertTrue($filter->matches($rows[1], time()));
         $this->assertNotEmpty(selection::errors(['progressmin' => '90', 'progressmax' => '10']));
         $this->assertNotEmpty(selection::errors(['mintime' => '-1']));
+        $small = new selection(['mintime' => '0,000001']);
+        $this->assertSame('0.000001', (new selection($small->params))->params['mintime']);
     }
     /** Sorting is applied before pagination and metrics refer to the complete filtered cohort. */
     public function test_cohort_sorting_and_metric_filters(): void {
@@ -135,11 +137,12 @@ final class selection_test extends \advanced_testcase {
         require_once($CFG->libdir . '/formslib.php');
         $s = new selection(['sort' => 'events', 'dir' => 'desc']);
         $table = new \html_table();
-        $table->head = [$s->header('events', new \moodle_url('/report/coursepulse/index.php', ['id' => 2, 'search' => 'Ana']))];
+        $table->head = [$s->header('events', new \moodle_url('/report/coursepulse/index.php', ['id' => 2, 'search' => 'Ana', 'columns' => ['student', 'events'], 'columnset' => 1]))];
         $html = \html_writer::table($table);
         $this->assertStringContainsString('aria-sort="descending"', $html);
         $this->assertStringContainsString('search=Ana', $html);
         $this->assertStringContainsString('dir=asc', $html);
+        $this->assertStringContainsString('columns%5B1%5D=events', $html);
         $form = new \report_coursepulse\form\filters(new \moodle_url('/report/coursepulse/index.php'),
             ['courseid' => 2, 'group' => 0, 'risks' => ['' => 'All'], 'summaryonly' => false], 'get');
         $form->set_data((object)['columns' => ['progress', 'events'], 'perpage' => 50]);
@@ -147,6 +150,29 @@ final class selection_test extends \advanced_testcase {
         $this->assertStringContainsString('name="columns[]"', $html);
         $this->assertStringContainsString('name="progressmin"', $html);
         $this->assertStringContainsString('name="submitbutton"', $html);
+    }
+    /** Actual Moodle form submission keeps the requested filters, columns and paging size. */
+    public function test_filter_form_submission_roundtrip(): void {
+        global $CFG, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $PAGE->set_context(\context_system::instance());
+        require_once($CFG->libdir . '/formslib.php');
+        $today = getdate();
+        $date = ['day' => $today['mday'], 'month' => $today['mon'], 'year' => $today['year']];
+        \report_coursepulse\form\filters::mock_submit(['id' => 2, 'group' => 0, 'from' => $date, 'to' => $date,
+            'risk' => '', 'search' => 'Ana', 'progressmin' => '10.5', 'progressmax' => '', 'mintime' => '2',
+            'maxtime' => '', 'sort' => 'events', 'dir' => 'desc', 'activity' => 'events', 'access' => 'any',
+            'perpage' => 50, 'columns' => ['progress', 'events'], 'columnset' => 1]);
+        $form = new \report_coursepulse\form\filters(new \moodle_url('/report/coursepulse/index.php'),
+            ['courseid' => 2, 'group' => 0, 'risks' => ['' => 'All'], 'summaryonly' => false], 'get');
+        $data = $form->get_data();
+        $this->assertNotFalse($data);
+        $selection = new selection(get_object_vars($data));
+        $this->assertSame(['student', 'progress', 'events'], $selection->params['columns']);
+        $this->assertSame('10.5', $selection->params['progressmin']);
+        $this->assertSame('events', $selection->params['sort']);
+        $this->assertSame(50, $selection->params['perpage']);
     }
     /** Selected columns retain typed values and ordering in Excel and valid PDF output. */
     public function test_selected_export_columns(): void {

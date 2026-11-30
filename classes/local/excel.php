@@ -50,7 +50,7 @@ class excel {
         if (!empty($filters['tableview'])) {
             $summary->write_string($i, 0, get_string('tableview', 'report_coursepulse'));
             $summary->write_string($i, 1, $filters['tableview'], $wrap);
-            $summary->set_row($i++, 60);
+            $summary->set_row($i++, max(60, 15 * (int)ceil(\core_text::strlen($filters['tableview']) / 70)));
         }
         $summary->write_string($i, 0, get_string('excelscope', 'report_coursepulse'));
         $summary->write_string($i, 1, get_string('excelscope_desc', 'report_coursepulse'), $wrap);

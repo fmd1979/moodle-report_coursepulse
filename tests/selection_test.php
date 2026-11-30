@@ -163,7 +163,7 @@ final class selection_test extends \advanced_testcase {
         \report_coursepulse\form\filters::mock_submit(['id' => 2, 'group' => 0, 'from' => $date, 'to' => $date,
             'risk' => '', 'search' => 'Ana', 'progressmin' => '10.5', 'progressmax' => '', 'mintime' => '2',
             'maxtime' => '', 'sort' => 'events', 'dir' => 'desc', 'activity' => 'events', 'access' => 'any',
-            'perpage' => 50, 'columns' => ['progress', 'events'], 'columnset' => 1]);
+            'perpage' => 50, 'columns' => ['progress', 'events'], 'columnset' => 1], [], 'get');
         $form = new \report_coursepulse\form\filters(new \moodle_url('/report/coursepulse/index.php'),
             ['courseid' => 2, 'group' => 0, 'risks' => ['' => 'All'], 'summaryonly' => false], 'get');
         $data = $form->get_data();
